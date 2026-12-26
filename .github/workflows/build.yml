@@ -60,7 +60,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     permissions:
       contents: read
     steps:
@@ -89,6 +89,18 @@ jobs:
         with:
           flutter-version: ${{ steps.flutter.outputs.version }}
 
+      # Maven Central turns GitHub's shared machines away when it is busy, so
+      # keep what was fetched before and try again after a pause.
+      - uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ steps.flutter.outputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            gradle-${{ steps.flutter.outputs.version }}-
+            gradle-
+
       - name: Check the changes
         working-directory: moonfin
         run: |
@@ -98,6 +110,7 @@ jobs:
 
       - name: Build
         working-directory: moonfin
+        shell: bash
         env:
           MOONFIN_TEST_ID_SUFFIX: .criterion
           VERSION: ${{ needs.plan.outputs.version }}
@@ -106,8 +119,21 @@ jobs:
           mkdir -p ~/.gradle
           printf '%s\n' 'org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G' 'kotlin.daemon.jvmargs=-Xmx2G' >> ~/.gradle/gradle.properties
           number=$(sed -n 's/^version:.*+\([0-9]*\).*/\1/p' pubspec.yaml)
-          flutter build apk --release --flavor mobile --build-name "$VERSION" --build-number $((number + REV)) --dart-define=DISTRIBUTION_CHANNEL=apk
+          for try in 1 2 3 4 5 6; do
+            flutter build apk --release --flavor mobile --build-name "$VERSION" --build-number $((number + REV)) --dart-define=DISTRIBUTION_CHANNEL=apk 2>&1 | tee build.log && break
+            grep -qE "status code (403|429|5[0-9][0-9])|timed out|Connection reset" build.log && [ $try -lt 6 ] || exit 1
+            echo "Download server busy; trying again in $((try * 2)) minutes"
+            sleep $((try * 120))
+          done
           mv build/app/outputs/flutter-apk/app-mobile-release.apk "$GITHUB_WORKSPACE/app.apk"
+
+      - uses: actions/cache/save@v5
+        if: always()
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ steps.flutter.outputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - uses: actions/upload-artifact@v6
         with:
@@ -121,6 +147,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      issues: write
     env:
       PASS: ${{ secrets.SIGNING_PASSPHRASE }}
       GH_TOKEN: ${{ github.token }}
@@ -167,6 +194,7 @@ jobs:
         run: |
           gh release create "$VERSION" "Moonfin_Criterion_v$VERSION.apk" --target main --latest --title "Moonfin C $VERSION" \
             --notes "Moonfin $TAG with the Criterion add-on. One file for phones and TVs. [What's new in Moonfin](https://github.com/$MOONFIN/releases/tag/$TAG)"
+          gh issue list --state open --search 'in:title "Build of Moonfin"' --json number --jq '.[].number' | xargs -r -n1 gh issue close || true
 
   tell:
     needs: [plan, apk, release]
@@ -181,4 +209,4 @@ jobs:
       - run: |
           title="Build of Moonfin ${{ needs.plan.outputs.tag }} failed"
           n=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
-          [ -n "$n" ] || gh issue create --title "$title" --body "Your installed app still works. The add-on probably needs adjusting to this version. Details: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          [ -n "$n" ] || gh issue create --title "$title" --body "Your installed app still works. If the step called 'Add the Criterion logo' failed, the add-on needs adjusting to this version; otherwise it may just need another run. Details: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
