@@ -79,7 +79,8 @@ jobs:
         run: python3 criterion/addon/apply.py moonfin "$GITHUB_REPOSITORY"
 
       - id: flutter
-        run: echo "version=$(sed -n "s/^  FLUTTER_VERSION: '\(.*\)'.*/\1/p" moonfin/.github/workflows/build.yml)" | tee -a "$GITHUB_OUTPUT"
+        run: |
+          echo "version=$(sed -n "s/^  FLUTTER_VERSION: '\(.*\)'.*/\1/p" moonfin/.github/workflows/build.yml)" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
