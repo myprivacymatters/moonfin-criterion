@@ -39,6 +39,108 @@ Widget? withCriterionMark(AggregatedItem item, Widget? ratings) {
   );
 }
 
+/// The top of a movie page, title to ratings, with the film's cover beside it:
+/// on the right on a phone, on the left on a TV. Other items keep the plain
+/// column Moonfin draws.
+Widget withCriterionCover(
+  AggregatedItem item, {
+  required bool landscape,
+  required List<Widget> children,
+}) {
+  final column = Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: children,
+  );
+  if (!isCriterion(item)) return column;
+  final base = _serverUrl(item);
+  if (base == null) return column;
+
+  ImageProvider? poster;
+  final tag = item.primaryImageTag;
+  if (tag != null) {
+    try {
+      final client = GetIt.instance<MediaServerClientFactory>()
+          .clientForServerOrActive(item.serverId);
+      poster = offlineAwareImageProvider(
+        client.imageApi.getPrimaryImageUrl(item.id, maxHeight: 600, tag: tag),
+      );
+    } catch (_) {}
+  }
+  return CriterionCoverLayout(
+    landscape: landscape,
+    cover: offlineAwareImageProvider(
+      '$base/CriterionBadge/Cover/${item.id}?tag=${tag ?? ''}',
+      maxWidth: 480,
+    ),
+    poster: poster,
+    child: column,
+  );
+}
+
+/// [child] with a cover beside it. Shows [poster] when there is no [cover],
+/// and nothing when there is neither.
+class CriterionCoverLayout extends StatelessWidget {
+  const CriterionCoverLayout({
+    super.key,
+    required this.landscape,
+    required this.cover,
+    required this.child,
+    this.poster,
+  });
+
+  final bool landscape;
+  final ImageProvider cover;
+  final ImageProvider? poster;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Leave the title and the date line the room they need.
+        final room = constraints.hasBoundedWidth ? constraints.maxWidth : 380.0;
+        final width = (room * 0.3).clamp(84.0, landscape ? 120.0 : 132.0);
+        final art = SizedBox(
+          width: width,
+          height: width * 1.5,
+          child: Align(
+            alignment: landscape ? Alignment.topLeft : Alignment.topRight,
+            child: _picture(cover, () {
+              final fallback = poster;
+              return fallback == null
+                  ? const SizedBox.shrink()
+                  : _picture(fallback, () => const SizedBox.shrink());
+            }),
+          ),
+        );
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: landscape
+              ? [art, const SizedBox(width: 20), Flexible(child: child)]
+              : [
+                  Expanded(child: child),
+                  const SizedBox(width: 12),
+                  art,
+                ],
+        );
+      },
+    );
+  }
+
+  Widget _picture(ImageProvider image, Widget Function() otherwise) => ClipRRect(
+    borderRadius: BorderRadius.circular(6),
+    child: Image(
+      image: image,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.medium,
+      excludeFromSemantics: true,
+      errorBuilder: (_, _, _) => otherwise(),
+    ),
+  );
+}
+
 String? _serverUrl(AggregatedItem item) {
   try {
     final client = GetIt.instance<MediaServerClientFactory>()

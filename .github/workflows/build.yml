@@ -61,6 +61,8 @@ jobs:
     if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    outputs:
+      skipped: ${{ steps.addon.outputs.skipped }}
     permissions:
       contents: read
     steps:
@@ -76,6 +78,7 @@ jobs:
           persist-credentials: false
 
       - name: Add the Criterion logo
+        id: addon
         run: python3 criterion/addon/apply.py moonfin "$GITHUB_REPOSITORY"
 
       - id: flutter
@@ -153,6 +156,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.plan.outputs.version }}
       TAG: ${{ needs.plan.outputs.tag }}
+      SKIPPED: ${{ needs.apk.outputs.skipped }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -193,7 +197,7 @@ jobs:
       - name: Publish
         run: |
           gh release create "$VERSION" "Moonfin_Criterion_v$VERSION.apk" --target main --latest --title "Moonfin C $VERSION" \
-            --notes "Moonfin $TAG with the Criterion add-on. One file for phones and TVs. [What's new in Moonfin](https://github.com/$MOONFIN/releases/tag/$TAG)"
+            --notes "Moonfin $TAG with the Criterion add-on. One file for phones and TVs. [What's new in Moonfin](https://github.com/$MOONFIN/releases/tag/$TAG) $SKIPPED"
           gh issue list --state open --search 'in:title "Build of Moonfin"' --json number --jq '.[].number' | xargs -r -n1 gh issue close || true
 
   tell:

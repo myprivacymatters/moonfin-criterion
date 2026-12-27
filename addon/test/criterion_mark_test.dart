@@ -46,4 +46,62 @@ void main() {
     expect(opened, 1);
     expect(tester.takeException(), isNull);
   });
+
+  for (final (name, size, landscape) in [
+    ('phone', const Size(411, 915), false),
+    ('small phone', const Size(320, 640), false),
+    ('TV', const Size(960, 540), true),
+  ]) {
+    testWidgets('cover and title fit side by side on a $name', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const title = Key('title');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CriterionCoverLayout(
+                    landscape: landscape,
+                    cover: _dot,
+                    child: const Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(key: title, height: 64, width: 260),
+                        Text('1999 · R · 1h 53m · Ends at 20:44'),
+                        Text('Comedy · Drama · Fantasy'),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final text = tester.getRect(find.byKey(title));
+      final art = tester.getRect(find.byType(ClipRRect));
+      expect(text.overlaps(art), isFalse);
+      expect(landscape ? art.left < text.left : art.left > text.left, isTrue);
+      expect(art.right, lessThanOrEqualTo(size.width - 16));
+    });
+  }
+
+  test('other movies keep the plain column', () {
+    expect(
+      withCriterionCover(
+        _item({'Type': 'Movie'}),
+        landscape: false,
+        children: const [],
+      ),
+      isA<Column>(),
+    );
+  });
 }

@@ -6,6 +6,7 @@ usage: apply.py <moonfin source folder> <owner/repo that publishes the builds>
 Every change looks for an exact spot in Moonfin's code. If Moonfin has moved
 one, this stops with its name and nothing is built or published.
 """
+import os
 import pathlib
 import re
 import shutil
@@ -50,6 +51,26 @@ wrapper = (
 change(ratings, "logo beside the ratings", found.group(0), wrapper + found.group(0).replace("forDetailScreen", "_moonfinDetailRatings"))
 change(ratings, "logo import", "import 'package:moonfin_design/moonfin_design.dart';\n",
        "import 'package:moonfin_design/moonfin_design.dart';\n\nimport '../../criterion/criterion_mark.dart';\n")
+
+# The cover, beside the title on the Modern page. This part of Moonfin changes
+# more often, so a new version still gets built without it if it has moved.
+modern = "lib/ui/screens/detail/modern/modern_detail_content.dart"
+cover = [
+    ("cover beside the title", "        if (!hideTitleAndLogo) ...[\n          if (_seasonLogoHeading(",
+     "        if (!hideTitleAndLogo)\n          withCriterionCover(item, landscape: _landscape, children: [\n          if (_seasonLogoHeading("),
+    ("cover beside the ratings", "            ratingsRow,\n          ],\n          const SizedBox(height: 6),\n        ],\n        if (tagline.isNotEmpty)",
+     "            ratingsRow,\n          ],\n          const SizedBox(height: 6),\n        ]),\n        if (tagline.isNotEmpty)"),
+    ("cover import", "import '../detail_logo.dart';\n", "import '../detail_logo.dart';\nimport '../../../../criterion/criterion_mark.dart';\n"),
+]
+text = (src / modern).read_text(encoding="utf-8") if (src / modern).is_file() else ""
+if all(text.count(find) == 1 for _, find, _ in cover):
+    for what, find, put in cover:
+        change(modern, what, find, put)
+else:
+    print("::warning::The cover on the movie page was left out: Moonfin has rearranged that page.")
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+            out.write("skipped=The cover on the movie page is missing from this version because Moonfin rearranged that page.\n")
 
 # 2. Plain title artwork, so the logo is not on the page twice.
 api = "packages/server_jellyfin/lib/src/api/jellyfin_image_api.dart"
