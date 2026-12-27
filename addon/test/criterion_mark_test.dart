@@ -2,9 +2,12 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 import 'package:moonfin/criterion/criterion_cover_picker.dart';
 import 'package:moonfin/criterion/criterion_mark.dart';
 import 'package:moonfin/data/models/aggregated_item.dart';
+import 'package:moonfin/data/services/media_server_client_factory.dart';
+import 'package:server_core/server_core.dart';
 
 /// A plain picture in the shape of a disc cover.
 final _dot = MemoryImage(
@@ -26,6 +29,29 @@ Future<void> _load(WidgetTester tester) async {
 
 AggregatedItem _item(Map<String, dynamic> data) =>
     AggregatedItem(id: 'a', serverId: 's', rawData: data);
+
+class _Images extends Fake implements ImageApi {
+  @override
+  String getPrimaryImageUrl(
+    String itemId, {
+    int? maxWidth,
+    int? maxHeight,
+    String? tag,
+  }) => 'http://server/$itemId?height=$maxHeight&tag=$tag';
+}
+
+class _Server extends Fake implements MediaServerClient {
+  @override
+  String get baseUrl => 'http://server';
+
+  @override
+  ImageApi get imageApi => _Images();
+}
+
+class _Servers extends Fake implements MediaServerClientFactory {
+  @override
+  MediaServerClient clientForServerOrActive(String? serverId) => _Server();
+}
 
 void main() {
   test('only Criterion movies count', () {
@@ -185,14 +211,53 @@ void main() {
     expect(coverProblem(403, ''), contains('administrator'));
   });
 
-  test('other movies keep the plain column', () {
-    expect(
-      withCriterionCover(
-        _item({'Type': 'Movie'}),
-        landscape: false,
-        children: const [],
+  group('beside the title', () {
+    setUp(
+      () => GetIt.instance.registerSingleton<MediaServerClientFactory>(
+        _Servers(),
       ),
-      isA<Column>(),
     );
+    tearDown(GetIt.instance.reset);
+
+    Widget top(Map<String, dynamic> data) => withCriterionCover(
+      _item(data),
+      landscape: false,
+      children: const [],
+    );
+
+    test('a movie outside the collection shows its poster', () {
+      final page = top({
+        'Type': 'Movie',
+        'ImageTags': {'Primary': 't'},
+      });
+      expect(page, isA<CriterionCoverLayout>());
+      page as CriterionCoverLayout;
+      expect(page.fullCover, isNotNull);
+      expect(page.onHold, isNull);
+    });
+
+    test('a movie without a poster keeps the plain column', () {
+      expect(top({'Type': 'Movie'}), isA<Column>());
+    });
+
+    test('a series keeps the plain column', () {
+      expect(
+        top({
+          'Type': 'Series',
+          'ImageTags': {'Primary': 't'},
+        }),
+        isA<Column>(),
+      );
+    });
+
+    test('a Criterion movie still asks for its own cover', () {
+      expect(
+        top({
+          'Type': 'Movie',
+          'Genres': ['Criterion Collection'],
+        }),
+        isA<ValueListenableBuilder<int>>(),
+      );
+    });
   });
 }

@@ -41,8 +41,8 @@ Widget? withCriterionMark(AggregatedItem item, Widget? ratings) {
 }
 
 /// The top of a movie page, title to ratings, with the film's cover beside it:
-/// on the right on a phone, on the left on a TV. Other items keep the plain
-/// column Moonfin draws.
+/// on the right on a phone, on the left on a TV. A film outside the collection
+/// shows its poster. Anything but a movie keeps the plain column Moonfin draws.
 Widget withCriterionCover(
   AggregatedItem item, {
   required bool landscape,
@@ -53,7 +53,7 @@ Widget withCriterionCover(
     mainAxisSize: MainAxisSize.min,
     children: children,
   );
-  if (!isCriterion(item)) return column;
+  if (item.type != 'Movie') return column;
   final base = _serverUrl(item);
   if (base == null) return column;
 
@@ -70,6 +70,15 @@ Widget withCriterionCover(
         client.imageApi.getPrimaryImageUrl(item.id, tag: tag),
       );
     } catch (_) {}
+  }
+  if (!isCriterion(item)) {
+    if (poster == null) return column;
+    return CriterionCoverLayout(
+      landscape: landscape,
+      cover: poster,
+      fullCover: fullPoster,
+      child: column,
+    );
   }
   return ValueListenableBuilder<int>(
     valueListenable: coverChanges,
