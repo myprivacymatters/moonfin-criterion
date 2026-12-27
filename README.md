@@ -6,6 +6,6 @@ On the page of a movie in the Criterion Collection, it shows a logo to the right
 
 - `addon/apply.py` makes the changes to a fresh copy of Moonfin's source. It stops if Moonfin has changed one of the places it needs.
 - `.github/workflows/build.yml` checks for a new Moonfin release every day, then builds, signs and publishes it under Releases. The app looks there for updates.
-- `signing/key.p12.enc` is the signing key, encrypted with the `SIGNING_PASSPHRASE` secret. Keep a copy of that passphrase: without it, updates can't install over the old version.
+- `signing/key.p12.enc` is the signing key, encrypted with the `NEW_SIGNING_PASSPHRASE` secret (or `SIGNING_PASSPHRASE` where that one is not set). Keep a copy of that passphrase: without it, updates can't install over the old version.
 
 Moonfin and this add-on are under the GNU General Public License (see `LICENSE`).

@@ -1,0 +1,28 @@
+name: Change the signing passphrase
+
+# Run by hand. Opens the signing key with SIGNING_PASSPHRASE and locks the same
+# key again with NEW_SIGNING_PASSPHRASE, which the build then uses.
+on: workflow_dispatch
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build
+
+jobs:
+  change:
+    runs-on: ubuntu-latest
+    env:
+      OLD: ${{ secrets.SIGNING_PASSPHRASE }}
+      NEW: ${{ secrets.NEW_SIGNING_PASSPHRASE }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - run: bash signing/change.sh signing/key.p12.enc
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Lock the signing key with the new passphrase"
+          git push origin HEAD:main

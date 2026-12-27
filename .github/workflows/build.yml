@@ -41,7 +41,7 @@ jobs:
       - id: v
         env:
           GH_TOKEN: ${{ github.token }}
-          HAS_KEY: ${{ secrets.SIGNING_PASSPHRASE != '' }}
+          HAS_KEY: ${{ secrets.NEW_SIGNING_PASSPHRASE != '' || secrets.SIGNING_PASSPHRASE != '' }}
           EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
@@ -149,7 +149,7 @@ jobs:
       contents: write
       issues: write
     env:
-      PASS: ${{ secrets.SIGNING_PASSPHRASE }}
+      PASS: ${{ secrets.NEW_SIGNING_PASSPHRASE || secrets.SIGNING_PASSPHRASE }}
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.plan.outputs.version }}
       TAG: ${{ needs.plan.outputs.tag }}
