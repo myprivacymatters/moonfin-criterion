@@ -7,8 +7,47 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/services/app_update_service.dart';
+import '../ui/navigation/app_router.dart';
+import '../ui/navigation/destinations.dart';
+import '../ui/widgets/app_update_dialog.dart';
 
 const _channel = MethodChannel('criterion/installer');
+
+/// The update banner sits above the app's navigator, where no dialog can open.
+/// This is the navigator's own context, or [fallback] when there is none.
+BuildContext updateContext(BuildContext fallback) =>
+    appRouter.routerDelegate.navigatorKey.currentContext ?? fallback;
+
+/// Whether [path] is a page an update may interrupt: not the sign-in pages,
+/// which are replaced as the app starts, and nothing that is playing.
+@visibleForTesting
+bool mayAskOn(String path) =>
+    !Destinations.isSignedOutRoute(path) &&
+    !path.startsWith('/player/') &&
+    !path.startsWith('/game-player/') &&
+    path != Destinations.liveTvPlayer;
+
+bool _asking = false;
+
+/// Asks about [update] on a TV, once a page is open that may be interrupted.
+Future<void> askAboutUpdateOnTv(DesktopUpdateInfo update) async {
+  if (_asking) return;
+  _asking = true;
+  try {
+    for (var waited = 0; waited < 300; waited++) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      final path = appRouter.routerDelegate.currentConfiguration.uri.path;
+      final context = appRouter.routerDelegate.navigatorKey.currentContext;
+      if (context == null || !context.mounted || !mayAskOn(path)) continue;
+      await showAppUpdateDialog(context, update);
+      return;
+    }
+  } finally {
+    _asking = false;
+  }
+}
+
+bool _installing = false;
 
 /// Downloads the new version and hands it to Android to install, on phones and
 /// TVs alike. Android only accepts it when it carries this app's own signature.
@@ -22,6 +61,19 @@ Future<void> installCriterionUpdate(
     return;
   }
 
+  if (_installing) return;
+  _installing = true;
+  try {
+    await _downloadAndInstall(context, update);
+  } finally {
+    _installing = false;
+  }
+}
+
+Future<void> _downloadAndInstall(
+  BuildContext context,
+  DesktopUpdateInfo update,
+) async {
   final navigator = Navigator.of(context, rootNavigator: true);
   final messenger = ScaffoldMessenger.maybeOf(context);
   final progress = ValueNotifier<double?>(null);

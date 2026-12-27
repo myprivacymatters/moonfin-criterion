@@ -84,6 +84,13 @@ change(api, "plain title artwork", found.group(0), found.group(0) + "      'plai
 service = "lib/data/services/app_update_service.dart"
 change(service, "update address", "'/repos/Moonfin-Client/Moonfin-Core/releases/latest'", f"'/repos/{repo}/releases/latest'")
 change(service, "update page", "'https://github.com/Moonfin-Client/Moonfin-Core/releases/latest'", f"'https://github.com/{repo}/releases/latest'")
+change(service, "check at every start", """      enforceCooldown: true,
+      respectNotificationPreference: true,
+      suppressIfAlreadyNotified: true,
+""", """      enforceCooldown: false,
+      respectNotificationPreference: true,
+      suppressIfAlreadyNotified: false,
+""")
 dialog = "lib/ui/widgets/app_update_dialog.dart"
 change(dialog, "download button on TV", "        if (!PlatformDetection.isTV)\n          _UpdateOption(", "        if (!PlatformDetection.isTV || Platform.isAndroid)\n          _UpdateOption(")
 change(dialog, "install from the dialog", "  if (choice == 'download' &&\n      Platform.isWindows &&",
@@ -94,12 +101,29 @@ change(banner, "install from the banner", """                launchUrl(
                   update.downloadUri,
                   mode: LaunchMode.externalApplication,
                 ),
-""", "                installCriterionUpdate(context, update),\n")
+""", "                installCriterionUpdate(updateContext(context), update),\n")
 change(banner, "offer the update on TV", "      if (!mounted || update == null) return;\n",
-       "      if (!mounted || update == null) return;\n      if (PlatformDetection.useLeanbackUi) {\n        await showAppUpdateDialog(context, update);\n        return;\n      }\n")
+       "      if (!mounted || update == null) return;\n      if (PlatformDetection.useLeanbackUi) {\n        await askAboutUpdateOnTv(update);\n        return;\n      }\n")
+change(banner, "check when the app is opened again", "      unawaited(_check());\n    });\n  }\n", """      unawaited(_check());
+    });
+    _opened = AppLifecycleListener(onShow: _checkAgain);
+  }
+
+  late final AppLifecycleListener _opened;
+
+  /// The app came back from the background: offer the update again.
+  void _checkAgain() {
+    if (_update != null && !_dismissed) return;
+    setState(() {
+      _update = null;
+      _dismissed = false;
+    });
+    unawaited(_check());
+  }
+""")
+change(banner, "stop checking", "  void dispose() {\n    _autoDismissTimer?.cancel();\n", "  void dispose() {\n    _opened.dispose();\n    _autoDismissTimer?.cancel();\n")
 change(banner, "banner imports", "import 'package:url_launcher/url_launcher.dart';\n\nimport '../../data/services/app_update_service.dart';\n",
        "\nimport '../../criterion/criterion_update.dart';\nimport '../../data/services/app_update_service.dart';\n")
-change(banner, "banner dialog import", "import 'status_banner_pill.dart';\n", "import 'app_update_dialog.dart';\nimport 'status_banner_pill.dart';\n")
 
 # 4. Android: the installer, its permissions, and a name of its own.
 main = "android/app/src/main/kotlin/org/moonfin/androidtv/MainActivity.kt"

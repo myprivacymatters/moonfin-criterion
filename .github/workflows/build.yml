@@ -109,7 +109,7 @@ jobs:
         run: |
           flutter pub get
           flutter analyze --no-fatal-infos --no-fatal-warnings lib/criterion lib/ui/widgets lib/data/services packages/server_jellyfin/lib
-          flutter test test/criterion test/personal_rating_row_test.dart
+          flutter test test/criterion test/personal_rating_row_test.dart test/ui/widgets/app_update_banner_test.dart test/data/services/app_update_service_store_test.dart
 
       - name: Build
         working-directory: moonfin
