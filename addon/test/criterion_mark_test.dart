@@ -5,11 +5,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moonfin/criterion/criterion_mark.dart';
 import 'package:moonfin/data/models/aggregated_item.dart';
 
+/// A plain picture in the shape of a disc cover.
 final _dot = MemoryImage(
   base64Decode(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    'iVBORw0KGgoAAAANSUhEUgAAAZAAAAH0AQAAAAA7oUYtAAAAZ0lEQVR42u3LsQ0AAAgDoO'
+    'r/P+sNjiawU5OrjqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIo'
+    'iqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqI8KAs46wTnpIMRZAAAAABJRU5Erk'
+    'Jggg==',
   ),
 );
+
+/// Tests don't decode pictures by themselves.
+Future<void> _load(WidgetTester tester) async {
+  await tester.runAsync(
+    () => precacheImage(_dot, tester.element(find.byType(Image).first)),
+  );
+  await tester.pumpAndSettle();
+}
 
 AggregatedItem _item(Map<String, dynamic> data) =>
     AggregatedItem(id: 'a', serverId: 's', rawData: data);
@@ -84,10 +96,11 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _load(tester);
       expect(tester.takeException(), isNull);
       final text = tester.getRect(find.byKey(title));
       final art = tester.getRect(find.byType(ClipRRect));
+      expect(art.width, greaterThan(80));
       expect(text.overlaps(art), isFalse);
       expect(landscape ? art.left < text.left : art.left > text.left, isTrue);
       expect(art.right, lessThanOrEqualTo(size.width - 16));
@@ -108,13 +121,15 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
-    await tester.tapAt(
-      tester.getTopRight(find.byType(CriterionCoverLayout)) +
-          const Offset(-10, 10),
-    );
+    await _load(tester);
+    final small = tester.getSize(find.byType(ClipRRect));
+    await tester.tap(find.byType(ClipRRect));
     await tester.pumpAndSettle();
     expect(find.byType(InteractiveViewer), findsOneWidget);
+    expect(
+      tester.getSize(find.byType(ClipRRect).last).width,
+      greaterThan(small.width * 2),
+    );
     await tester.tapAt(const Offset(20, 20));
     await tester.pumpAndSettle();
     expect(find.byType(InteractiveViewer), findsNothing);
