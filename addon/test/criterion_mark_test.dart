@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moonfin/criterion/criterion_cover_picker.dart';
 import 'package:moonfin/criterion/criterion_mark.dart';
 import 'package:moonfin/data/models/aggregated_item.dart';
 
@@ -134,6 +135,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(InteractiveViewer), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a long press opens the menu, not the viewer', (tester) async {
+    var held = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CriterionCoverLayout(
+            landscape: false,
+            cover: _dot,
+            onHold: (_) => held++,
+            child: const Text('title'),
+          ),
+        ),
+      ),
+    );
+    await _load(tester);
+    await tester.longPress(find.byType(ClipRRect));
+    await tester.pumpAndSettle();
+    expect(held, 1);
+    expect(find.byType(InteractiveViewer), findsNothing);
+  });
+
+  testWidgets('the menu offers to add and to remove a cover', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showCoverMenu(context, _item({'Type': 'Movie'})),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose a cover from this phone'), findsOneWidget);
+    expect(find.text('Remove the cover I added'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('problems are explained in words', () {
+    expect(coverProblem(400, 'That picture is wrong.'), 'That picture is wrong.');
+    expect(coverProblem(404, ''), contains('Update'));
+    expect(coverProblem(404, '{"title":"Not Found"}'), contains('Update'));
+    expect(coverProblem(403, ''), contains('administrator'));
   });
 
   test('other movies keep the plain column', () {

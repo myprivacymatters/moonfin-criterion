@@ -9,6 +9,7 @@ import '../data/models/aggregated_item.dart';
 import '../data/services/media_server_client_factory.dart';
 import '../ui/widgets/image_source.dart';
 import '../util/platform_detection.dart';
+import 'criterion_cover_picker.dart';
 
 /// Whether the server lists [item] in the Criterion Collection. The Criterion
 /// Badge plugin files its films under a genre and a tag of that name.
@@ -70,16 +71,30 @@ Widget withCriterionCover(
       );
     } catch (_) {}
   }
-  final cover = '$base/CriterionBadge/Cover/${item.id}?tag=${tag ?? ''}';
-  return CriterionCoverLayout(
-    landscape: landscape,
-    cover: offlineAwareImageProvider(cover, maxWidth: 480),
-    poster: poster,
-    fullCover: offlineAwareImageProvider(cover),
-    fullPoster: fullPoster,
+  return ValueListenableBuilder<int>(
+    valueListenable: coverChanges,
+    builder: (_, changes, child) {
+      // A new address after a change, so no saved copy of the old cover shows.
+      final cover =
+          '$base/CriterionBadge/Cover/${item.id}?tag=${tag ?? ''}'
+          '${changes == 0 ? '' : '&changed=$_started-$changes'}';
+      return CriterionCoverLayout(
+        landscape: landscape,
+        cover: offlineAwareImageProvider(cover, maxWidth: 480),
+        poster: poster,
+        fullCover: offlineAwareImageProvider(cover),
+        fullPoster: fullPoster,
+        onHold: canChangeCovers()
+            ? (context) => showCoverMenu(context, item)
+            : null,
+        child: child!,
+      );
+    },
     child: column,
   );
 }
+
+final _started = DateTime.now().millisecondsSinceEpoch;
 
 /// [child] with a cover beside it. Shows [poster] when there is no [cover],
 /// and nothing when there is neither.
@@ -92,6 +107,7 @@ class CriterionCoverLayout extends StatelessWidget {
     this.poster,
     this.fullCover,
     this.fullPoster,
+    this.onHold,
   });
 
   final bool landscape;
@@ -100,6 +116,8 @@ class CriterionCoverLayout extends StatelessWidget {
 
   /// The same pictures at full size, for the viewer a tap opens.
   final ImageProvider? fullCover, fullPoster;
+  /// What a long press on the cover does.
+  final void Function(BuildContext context)? onHold;
   final Widget child;
 
   @override
@@ -118,6 +136,10 @@ class CriterionCoverLayout extends StatelessWidget {
                 ? _either(cover, poster)
                 : GestureDetector(
                     onTap: () => _openFullSize(context),
+                    onLongPress: switch (onHold) {
+                      final hold? => () => hold(context),
+                      null => null,
+                    },
                     child: _either(cover, poster),
                   ),
           ),
