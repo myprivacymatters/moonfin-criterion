@@ -56,7 +56,7 @@ Widget withCriterionCover(
   final base = _serverUrl(item);
   if (base == null) return column;
 
-  ImageProvider? poster;
+  ImageProvider? poster, fullPoster;
   final tag = item.primaryImageTag;
   if (tag != null) {
     try {
@@ -65,15 +65,18 @@ Widget withCriterionCover(
       poster = offlineAwareImageProvider(
         client.imageApi.getPrimaryImageUrl(item.id, maxHeight: 600, tag: tag),
       );
+      fullPoster = offlineAwareImageProvider(
+        client.imageApi.getPrimaryImageUrl(item.id, tag: tag),
+      );
     } catch (_) {}
   }
+  final cover = '$base/CriterionBadge/Cover/${item.id}?tag=${tag ?? ''}';
   return CriterionCoverLayout(
     landscape: landscape,
-    cover: offlineAwareImageProvider(
-      '$base/CriterionBadge/Cover/${item.id}?tag=${tag ?? ''}',
-      maxWidth: 480,
-    ),
+    cover: offlineAwareImageProvider(cover, maxWidth: 480),
     poster: poster,
+    fullCover: offlineAwareImageProvider(cover),
+    fullPoster: fullPoster,
     child: column,
   );
 }
@@ -87,11 +90,16 @@ class CriterionCoverLayout extends StatelessWidget {
     required this.cover,
     required this.child,
     this.poster,
+    this.fullCover,
+    this.fullPoster,
   });
 
   final bool landscape;
   final ImageProvider cover;
   final ImageProvider? poster;
+
+  /// The same pictures at full size, for the viewer a tap opens.
+  final ImageProvider? fullCover, fullPoster;
   final Widget child;
 
   @override
@@ -106,12 +114,12 @@ class CriterionCoverLayout extends StatelessWidget {
           height: width * 1.5,
           child: Align(
             alignment: landscape ? Alignment.topLeft : Alignment.topRight,
-            child: _picture(cover, () {
-              final fallback = poster;
-              return fallback == null
-                  ? const SizedBox.shrink()
-                  : _picture(fallback, () => const SizedBox.shrink());
-            }),
+            child: PlatformDetection.isTV
+                ? _either(cover, poster)
+                : GestureDetector(
+                    onTap: () => _openFullSize(context),
+                    child: _either(cover, poster),
+                  ),
           ),
         );
         return Row(
@@ -128,6 +136,45 @@ class CriterionCoverLayout extends StatelessWidget {
       },
     );
   }
+
+  void _openFullSize(BuildContext context) {
+    unawaited(
+      showGeneralDialog<void>(
+        context: context,
+        useRootNavigator: true,
+        barrierDismissible: true,
+        barrierLabel: MaterialLocalizations.of(
+          context,
+        ).modalBarrierDismissLabel,
+        barrierColor: Colors.black.withValues(alpha: 0.94),
+        transitionDuration: const Duration(milliseconds: 180),
+        transitionBuilder: (_, animation, _, child) =>
+            FadeTransition(opacity: animation, child: child),
+        pageBuilder: (viewer, _, _) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => Navigator.of(viewer).pop(),
+          child: InteractiveViewer(
+            maxScale: 5,
+            child: SafeArea(
+              minimum: const EdgeInsets.all(12),
+              child: SizedBox.expand(
+                child: Center(
+                  child: _either(fullCover ?? cover, fullPoster ?? poster),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _either(ImageProvider first, ImageProvider? second) => _picture(
+    first,
+    () => second == null
+        ? const SizedBox.shrink()
+        : _picture(second, () => const SizedBox.shrink()),
+  );
 
   Widget _picture(ImageProvider image, Widget Function() otherwise) => ClipRRect(
     borderRadius: BorderRadius.circular(6),

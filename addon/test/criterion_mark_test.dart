@@ -94,6 +94,33 @@ void main() {
     });
   }
 
+  testWidgets('a tap shows the cover full size and another closes it', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CriterionCoverLayout(
+            landscape: false,
+            cover: _dot,
+            child: const Text('title'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tapAt(
+      tester.getTopRight(find.byType(CriterionCoverLayout)) +
+          const Offset(-10, 10),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   test('other movies keep the plain column', () {
     expect(
       withCriterionCover(
